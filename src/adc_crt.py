@@ -112,7 +112,7 @@ def main():
                     for report in self.adjustersdict["0x12"].monitorobj.find_feature_reports():
                         if vsync_usage in report:
                             report.get()
-                            vsynclabel.configure(text="V. Rate: "+str(report[vsync_usage].get_value()/100)+" Hz") 
+                            vsynclabel.configure(text="V. Rate: "+str(report[vsync_usage].get_value()/100)+" Hz")
                 finally:
                     adc_crt.close()
                 showinfo(title="Notice", message="Values refreshed for "+self.displayname)
@@ -125,7 +125,7 @@ def main():
             self.monitorobj = monitor
             self.displayname = displayname
 
-        def make_button(self):    
+        def make_button(self):
             def apply():
                 try:
                     self.monitorobj.open()
@@ -141,42 +141,38 @@ def main():
             self.button.pack(side=LEFT, expand=YES, padx=padmedium)
 
     class power_toggles:
-        def __init__(self, parent, monitor, index):
+        def __init__(self, parent, monitor):
             self.parent = parent
             self.monitorobj = monitor
-            self.index = index
-            self.radiovar = IntVar(value=self.monitorobj.vcp.get_vcp_feature(code=int("0xD6", 16))[0])
-            
+            self.radiovar = IntVar(value=1)
+
         def make_buttons(self):
             def poweroff():
                 with self.monitorobj:
-                    while True:
-                        try:
-                            self.monitorobj.set_power_mode(4)
-                        except:
-                            pass
-                        else:
-                            break
+                    try:
+                        self.monitorobj.set_power_mode(4)
+                    except:
+                        pass
 
             def poweron():
                 with self.monitorobj:
-                    while True:
-                        try:
-                            self.monitorobj.set_power_mode(1)
-                        except:
-                            pass
-                        else:
-                            break
-            
-            powerlabel = ttk.Label(self.parent, padding=padmedium, text="Monitor "+str(i))
-            powerlabel.grid(row=self.index, column=0)
+                    try:
+                        self.monitorobj.set_power_mode(1)
+                    except:
+                        pass
+
+            powerlabel = ttk.Label(self.parent, padding=padmedium, text="ADC Power")
+            powerlabel.grid(row=0, column=0)
             for option in range(2):
                 if option == 1:
-                    powradio = ttk.Radiobutton(self.parent, text="off", value=4, variable=self.radiovar, command=poweroff)
-                    powradio.grid(row=self.index, column=1)
+                    powradio = ttk.Radiobutton(self.parent, text="off", value=4, variable=self.radiovar,
+                                               command=poweroff)
+                    powradio.grid(row=0, column=1)
                 else:
                     powradio = ttk.Radiobutton(self.parent, text="on", value=1, variable=self.radiovar, command=poweron)
-                    powradio.grid(row=self.index, column=2)
+                    powradio.grid(row=0, column=2)
+
+            poweron()
 
     class adjustment_box:
         def __init__(self, crtcodevalues, parent, monitor, code, index):
@@ -185,7 +181,7 @@ def main():
             self.monitorobj = monitor
             self.code = code
             self.index = index
-            self.usagecode = hid.get_full_usage_id(0x82, int(self.code, 16))
+            self.usagecode = hid.get_full_usage_id(0x82, int(code, 16))
             self.boxvalue = IntVar(value=self.codevalues[0])
             self.label = ttk.Label(self.parent, text=vcp_codes[self.code])
             self.label.grid(row=self.index, column=3, padx=padlarge, sticky=W)
@@ -193,8 +189,8 @@ def main():
         def new_sliderbox(self):
             def field_entered(event):
                 newentry = self.boxvalue.get()
-                if int(newentry) > vcp_code_max[self.code]:
-                    self.slider.set(vcp_code_max[self.code])
+                if int(newentry) > 255:
+                    self.slider.set(255)
                 else:
                     self.slider.set(int(newentry))
 
@@ -205,7 +201,7 @@ def main():
                         self.monitorobj.open()
                         for report in self.monitorobj.find_feature_reports():
                             if self.usagecode in report:
-                                report[self.usagecode] = [self.boxvalue.get(), 0] 
+                                report[self.usagecode] = [self.boxvalue.get(), 0]
                                 report.send()
                     finally:
                         self.monitorobj.close()
@@ -244,7 +240,7 @@ def main():
     window.withdraw()
     progress.update()
     print("\nThis is a test for apple M7768. Now detecting DDC capable monitors.....\n")
-    progress.configure(maximum=(32))   
+    progress.configure(maximum=(32))
 
     adc_crt_devices = usbfilter.get_devices()
     if not adc_crt_devices:
@@ -309,18 +305,15 @@ def main():
         for i, monitor in enumerate(get_monitors()):
             with monitor:
                 try:
-                    monitor.get_vcp_capabilities()
+                    monitor.vcp.get_vcp_feature(code=0x12)
                 except:
                     progress.update()
-                    try:
-                        monitor.get_power_mode()
-                    except:
-                        progress.update()
-                    else:
-                        progress.update()
-                        print("Monitor", i, "appears to be an M7768 CRT!")
-                        toggles = power_toggles(radiobox, monitor, i)
-                        toggles.make_buttons()
+                    print("Identified ADC CRT")
+                    toggles = power_toggles(radiobox, monitor)
+                    toggles.make_buttons()
+                    break
+                else:
+                    progress.update()
 
         loading.destroy()
         if lowres:
@@ -342,3 +335,6 @@ def main():
         window.focus_force()
         window.protocol("WM_DELETE_WINDOW", lambda: window.destroy() if askokcancel("Warning", "Do you want to quit?") else False)
     window.mainloop()
+
+if __name__ == "__main__":
+     main()
